@@ -1,0 +1,59 @@
+import type { TrendTopic } from "@/lib/types";
+
+interface HNItem {
+  id: number;
+  title?: string;
+  url?: string;
+  score?: number;
+}
+
+export async function fetchTrends(): Promise<{ trends: TrendTopic[]; errors: string[] }> {
+  const errors: string[] = [];
+  const trends: TrendTopic[] = [];
+
+  try {
+    const idsRes = await fetch("https://hacker-news.firebaseio.com/v0/topstories.json", {
+      next: { revalidate: 1800 },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!idsRes.ok) throw new Error(`HN HTTP ${idsRes.status}`);
+    const ids = (await idsRes.json()) as number[];
+    const topIds = ids.slice(0, 10);
+
+    const items = await Promise.allSettled(
+      topIds.map(async (id) => {
+        const res = await fetch(`https://hacker-news.firebaseio.com/v0/item/${id}.json`, {
+          signal: AbortSignal.timeout(6000),
+        });
+        if (!res.ok) return null;
+        return (await res.json()) as HNItem;
+      })
+    );
+
+    for (const r of items) {
+      if (r.status === "fulfilled" && r.value?.title) {
+        trends.push({
+          id: `hn-${r.value.id}`,
+          title: r.value.title,
+          url: r.value.url || `https://news.ycombinator.com/item?id=${r.value.id}`,
+          score: r.value.score || 0,
+          source: "hackernews",
+        });
+      }
+    }
+  } catch (err) {
+    errors.push(`trends: ${err instanceof Error ? err.message : "fetch failed"}`);
+  }
+
+  if (trends.length === 0) {
+    trends.push({
+      id: "fallback-ai-tools",
+      title: "Free open-source AI & developer tools students are bookmarking right now",
+      url: "https://github.com/trending",
+      score: 100,
+      source: "github_trending",
+    });
+  }
+
+  return { trends: trends.sort((a, b) => b.score - a.score), errors };
+}
