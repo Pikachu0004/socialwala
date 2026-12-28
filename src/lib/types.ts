@@ -70,8 +70,11 @@ export interface LiveSourcesSnapshot {
 
 export interface CarouselSlide {
   slideNumber: number;
+  tag?: string;
   headline: string;
+  subhead?: string;
   body: string;
+  metaChip?: string;
   footer?: string;
 }
 

@@ -31,7 +31,7 @@ export async function saveBatch(batch: DailyBatch): Promise<DailyBatch> {
 export async function updateBatchItem(
   batchId: string,
   itemId: string,
-  patch: Partial<Pick<ChannelPostItem, "status" | "content" | "title">>
+  patch: Partial<Pick<ChannelPostItem, "status" | "content" | "title" | "carouselSlides">>
 ): Promise<DailyBatch | null> {
   await ensureDir();
   const batches = await readBatches();

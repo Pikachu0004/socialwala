@@ -24,8 +24,17 @@ npm install
 npm run dev
 ```
 
+## Phase 2 (Completed)
+- **Carousel Studio** (`Carousel` tab, `src/components/CarouselStudio.tsx` & `src/lib/carousel/renderer.ts`)
+  - Pure browser `1080×1350` (4:5) HTML5 Canvas renderer for **Devengers** (dark tech obsidian + cyan/amber) and **Webhurry** (crisp paper dot-grid + trust blue + green privacy badge).
+  - **Canva Pro Custom Background PNG** upload per brand (`localStorage`-persisted) with **Scrim slider (0–50%)** and **Hide Built-in Footer** toggle.
+  - One-tap exports: **LinkedIn multi-page PDF** (`jspdf`), **Instagram PNG ZIP (All)** (`jszip`), **X PNG ZIP (Top 4)** (`jszip`), and single-slide PNG download.
+  - Inline tap-to-edit slides persisted via validated `PATCH /api/batches/[id]`.
+- **Humanizer Guardrail** (`src/lib/humanizer.ts`)
+  - Bans AI clichés, generic template headers, and leaked meta instructions across both Gemini prompt generation (server-side trace) and live UI audit badges.
+  - Rewritten humanized copy across all 7 channels using real `devengers.org` and `webhurry.com` URLs.
+
 ## Roadmap
-- **Phase 2**: Carousel Studio (Canva Pro check + automated slide PNG/PDF generator reused on IG, LinkedIn & X)
 - **Phase 3**: Official Social Publishing (LinkedIn Pages, Meta IG Graph API, X) + Safe 1-Tap Reply Queue
 - **Phase 4**: Automated Claude-style 9:16 Video Agent (Remotion/Canvas + FFmpeg + free TTS via GitHub Actions)
 - **Phase 5**: Android `.apk` build via Capacitor + push notifications + daily autopilot cron

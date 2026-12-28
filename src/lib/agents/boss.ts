@@ -3,6 +3,7 @@ import { fetchDevengersData, DEVENGERS_FEATURES } from "@/lib/fetchers/devengers
 import { fetchWebhurryTools } from "@/lib/fetchers/webhurry";
 import { fetchTrends } from "@/lib/fetchers/trends";
 import { callGeminiJson, isGeminiConfigured } from "@/lib/agents/gemini";
+import { BANNED_AI_PHRASES, auditCopy } from "@/lib/humanizer";
 import type {
   AgentTraceStep,
   CarouselSlide,
@@ -95,176 +96,209 @@ function buildDeterministicOutput(params: {
   const devengersCarouselSlides: CarouselSlide[] = [
     {
       slideNumber: 1,
-      headline: "Daily Tech Jobs, Internships & Hackathons",
-      body: `${jobs.length} verified openings + ${events.length} live events curated from Devengers.`,
-      footer: "Swipe to grab direct links →",
+      tag: `${jobs.length} LIVE ROLES`,
+      headline: `${jobs.length} tech roles open right now (links inside)`,
+      subhead: `Deadlines as early as ${shortDeadline(topJob?.regDeadline ?? null)} · Verified from devengers.org`,
+      body: events.length > 0
+        ? `Plus ${events.length} active hackathon${events.length === 1 ? "" : "s"} & events worth bookmarking this week.`
+        : `Direct application links — zero aggregator spam.`,
+      metaChip: topJob ? `Next close: ${shortDeadline(topJob.regDeadline)}` : "Updated today",
+      footer: "Swipe →",
     },
     ...jobs.slice(0, 3).map((j, idx) => ({
       slideNumber: idx + 2,
+      tag: j.jobType || "ROLE",
       headline: j.title,
-      body: `${j.organizer} • ${j.location}\n${j.jobType} • Deadline: ${shortDeadline(j.regDeadline)}`,
-      footer: "Apply link in caption / devengers.org/jobs",
+      subhead: `${j.organizer} · ${j.location}`,
+      body: j.experienceLevel
+        ? `Level: ${j.experienceLevel}. Direct application link is pinned in the caption and on devengers.org/jobs.`
+        : `Apply directly via devengers.org/jobs before registrations shut.`,
+      metaChip: `Closes ${shortDeadline(j.regDeadline)}`,
+      footer: "Swipe →",
     })),
     {
       slideNumber: 5,
+      tag: topEvent ? topEvent.category.toUpperCase() : "COMMUNITY",
       headline: topEvent ? topEvent.title : devFeature.name,
+      subhead: topEvent ? `Hosted by ${topEvent.organizer}` : "Devengers Daily Pick",
       body: topEvent
-        ? `${topEvent.category} • ${topEvent.prizeDescription || "Free entry"}\nHosted by ${topEvent.organizer}`
+        ? topEvent.prizeDescription
+          ? `Prize pool: ${topEvent.prizeDescription}. Registrations close ${shortDeadline(topEvent.regDeadline)}.`
+          : `Open for students and developers. Check details on devengers.org/events.`
         : devFeature.tagline,
-      footer: "devengers.org/events",
+      metaChip: topEvent
+        ? topEvent.prizeDescription || `Closes ${shortDeadline(topEvent.regDeadline)}`
+        : "Free access",
+      footer: "Swipe →",
     },
     {
       slideNumber: 6,
-      headline: `Bonus Free Tool: ${whTool.name}`,
-      body: `${whTool.description}\n100% free & private on-device.`,
-      footer: "webhurry.com",
+      tag: "SAVE + FREE TOOL",
+      headline: `Bookmark this before deadlines slip`,
+      subhead: `Bonus utility: ${whTool.name} on webhurry.com`,
+      body: `${whTool.description}\nNo login, no file upload — runs right inside your browser.`,
+      metaChip: "On-Device · Free",
+      footer: "Save this",
     },
   ];
 
   const webhurryCarouselSlides: CarouselSlide[] = [
     {
       slideNumber: 1,
-      headline: `Stop uploading private files!`,
-      body: `Try ${whTool.name} on Webhurry — fast, free & 100% on-device.`,
-      footer: "Swipe to see how →",
+      tag: whTool.category.toUpperCase(),
+      headline: `Still uploading personal docs to random sites?`,
+      subhead: `Try ${whTool.name} — runs 100% in your browser.`,
+      body: `Zero account walls. Zero watermarks. Zero server uploads.`,
+      metaChip: "On-Device · Free",
+      footer: "Swipe →",
     },
     {
       slideNumber: 2,
-      headline: "The Problem",
-      body: "Most free online tools force sign-ups, add watermarks, or upload your private PDFs and photos to unknown servers.",
-      footer: "Your privacy matters",
+      tag: "WHY IT HURTS",
+      headline: `One 10-second task shouldn't cost your privacy`,
+      subhead: `Resumes, hall tickets, ID proofs — too sensitive for random servers.`,
+      body: `Most free sites force sign-ups, throttle downloads, or silently store files on unknown servers.`,
+      metaChip: "0 bytes uploaded",
+      footer: "Swipe →",
     },
     {
       slideNumber: 3,
-      headline: `The Fix: ${whTool.name}`,
+      tag: "ON-DEVICE PAYOFF",
+      headline: `${whTool.name}`,
+      subhead: `Built to finish the job in seconds`,
       body: whTool.description,
-      footer: `Category: ${whTool.category}`,
+      metaChip: "Instant · No login",
+      footer: "Swipe →",
     },
     {
       slideNumber: 4,
-      headline: "Why Builders & Students Love It",
-      body: "• Zero uploads — runs right in your browser\n• No login, no paywall, no watermark\n• Instant results on phone & laptop",
-      footer: "Free forever",
+      tag: "EXAM & PLACEMENTS",
+      headline: `Built for last-minute form deadlines`,
+      subhead: `Works on phone & laptop — even on slow hostel Wi-Fi.`,
+      body: `• Prep resumes, admit cards & marksheets fast\n• Keep sensitive student docs offline\n• Clean output with zero watermarks`,
+      metaChip: "Student-tested",
+      footer: "Swipe →",
     },
     {
       slideNumber: 5,
-      headline: "Try It Free Right Now",
-      body: `Open ${whTool.url}\nBookmark Webhurry for 50+ free private tools.`,
-      footer: "Save & share this post",
+      tag: "BOOKMARK IT",
+      headline: `Keep webhurry.com in your browser bar`,
+      subhead: `50+ free private tools · Open anytime`,
+      body: `Direct link: ${whTool.url}\nShare with a friend who's filling exam or placement forms this week.`,
+      metaChip: "Free forever",
+      footer: "Save this",
     },
   ];
 
   const linkedinDevengersPost = [
-    `Most students miss great roles simply because listings are scattered everywhere.`,
-    `Here are today's verified opportunities & events straight from devengers.org (swipe the carousel attached — no "Day 1/2/3" filler, just actionable links):`,
+    `Most folks don't miss good roles because they're underprepared — they miss them because links get buried in group chats.`,
     ``,
-    `🔥 Fresh Jobs & Internships`,
+    `Here's what's live on devengers.org right now (full breakdown in the slides above):`,
+    ``,
+    `Open Jobs & Internships`,
     jobLines || `Browse live roles: https://www.devengers.org/jobs`,
     ``,
-    `🚀 Live Events & Hackathons`,
+    `Hackathons & Events`,
     eventLines || `Explore events: https://www.devengers.org/events`,
     ``,
-    `💡 Devengers Feature of the Day: ${devFeature.name}`,
+    `Worth checking on Devengers: ${devFeature.name}`,
     `${devFeature.tagline}`,
-    `Explore: ${devFeature.url}`,
+    `${devFeature.url}`,
     ``,
-    `🛠️ Free Utility Pick (Webhurry): ${whTool.name}`,
+    `Free utility pick from Webhurry: ${whTool.name}`,
     `${whTool.description}`,
-    `Try it free: ${whTool.url}`,
+    `${whTool.url}`,
     ``,
-    `Save this post so you don't miss a deadline. Which role or hackathon are you applying to today? 👇`,
+    `Bookmark this before deadlines creep up. Which one are you sending an application to tonight?`,
   ].join("\n");
 
   const linkedinWebhurryPost = [
-    `Why are we still uploading personal documents and photos to random websites just to finish a 10-second task?`,
+    `Uploading resumes, marksheets, and ID scans to random ad-heavy websites for a 10-second task still feels wild.`,
     ``,
-    `Today's Webhurry Feature Highlight: ${whTool.name} (${whTool.category})`,
+    `That's why we built ${whTool.name} (${whTool.category}) on Webhurry to run entirely inside your browser.`,
     ``,
     `${whTool.description}`,
     ``,
-    `✅ 100% free — no sign-up wall`,
-    `✅ Runs privately on your device`,
-    `✅ Works smoothly on both mobile and desktop`,
+    `- No sign-up or email wall`,
+    `- Files stay on your device (zero uploads)`,
+    `- Works cleanly on mobile and desktop`,
     ``,
-    `Try it here: ${whTool.url}`,
-    `Explore 50+ private tools: https://www.webhurry.com/tools`,
+    `Direct link: ${whTool.url}`,
+    `All 50+ tools: https://www.webhurry.com/tools`,
     ``,
-    `Swipe the carousel attached for the quick breakdown — and tag a friend who needs this tool today!`,
+    `Save this for placement or exam form week — you'll thank yourself at 11:55 PM.`,
   ].join("\n");
 
   const whatsappDigest = [
-    `🚀 *DEVENGERS DAILY OPPORTUNITIES*`,
-    `Curated fresh from devengers.org`,
+    `*DEVENGERS DAILY DROPS*`,
+    `${jobs.length} live roles · ${events.length} events (verified from devengers.org)`,
     ``,
-    `💼 *Latest Jobs & Internships*`,
+    `*Jobs & Internships*`,
     ...jobs.map(
       (j) =>
-        `• *${j.title}* — ${j.organizer} (${j.location})\n  Apply: ${j.destinationUrl}`
+        `• *${j.title}* — ${j.organizer} (${j.location})\n  Closes: ${shortDeadline(j.regDeadline)} | ${j.destinationUrl}`
     ),
     ``,
-    `🏆 *Live Hackathons & Events*`,
+    `*Hackathons & Events*`,
     ...events.map(
       (e) =>
-        `• *${e.title}*${e.prizeDescription ? ` (${e.prizeDescription})` : ""}\n  Register: ${e.destinationUrl}`
+        `• *${e.title}*${e.prizeDescription ? ` (${e.prizeDescription})` : ""}\n  ${e.destinationUrl}`
     ),
     ``,
-    `⚡ *Devengers Highlight:* ${devFeature.name}`,
-    `${devFeature.url}`,
+    `*On Devengers:* ${devFeature.name} — ${devFeature.url}`,
+    `*Free Tool (Webhurry):* ${whTool.name} — ${whTool.url}`,
     ``,
-    `🛠️ *Free Tool (Webhurry):* ${whTool.name}`,
-    `${whTool.url}`,
-    ``,
-    `Share with a friend who's actively applying! 🙌`,
+    `Forward this to a friend who's actively applying.`,
   ].join("\n");
 
   const xBase = topJob
-    ? `🚨 Hiring: ${topJob.title} at ${topJob.organizer} (${topJob.location}).\n\nDeadline: ${shortDeadline(
+    ? `${topJob.title} at ${topJob.organizer} (${topJob.location}).\n\nCloses ${shortDeadline(
         topJob.regDeadline
-      )}\nApply: ${topJob.destinationUrl}\n\nMore daily roles: https://www.devengers.org/jobs\n\n#TechJobs #Internships #Devengers`
-    : `Fresh verified tech jobs & hackathons are live on https://www.devengers.org/jobs 🚀 #TechJobs #Devengers`;
+      )}.\nApply: ${topJob.destinationUrl}\n\nMore live roles: https://www.devengers.org/jobs\n\n#TechJobs #Internships`
+    : `Live tech jobs & hackathons updated on https://www.devengers.org/jobs #TechJobs #Devengers`;
 
-  const xPersonalPost = xBase.length > 278 ? `${xBase.slice(0, 275)}...` : xBase;
+  const xPersonalPost = xBase.length > 275 ? `${xBase.slice(0, 272)}...` : xBase;
 
   return {
-    viralScoutHook: `High-retention "save for later" checklist + privacy/free-tool angle inspired by today's trend: "${trend.title}".`,
-    viralScoutFormat: "Clean value carousel (no Day 1/2/3 poster) + 35s animated Claude-style vertical short.",
-    contextAdapterAngle: `Pair real verified openings from devengers.org with Webhurry's private on-device utility (${whTool.name}) so every post delivers immediate utility.`,
+    viralScoutHook: `High-save checklist + on-device privacy angle tied to today's trend: "${trend.title}".`,
+    viralScoutFormat: "Clean 4:5 value carousel + 36s motion-graphic vertical short.",
+    contextAdapterAngle: `Pair verified openings from devengers.org with Webhurry's private browser utility (${whTool.name}) for immediate utility.`,
     linkedinDevengersPost,
     linkedinWebhurryPost,
     whatsappDigest,
     xPersonalPost,
     devengersCarouselSlides,
     webhurryCarouselSlides,
-    videoHook: `Stop scrolling — 1 free tool & ${jobs.length} tech opportunities you should bookmark today.`,
-    youtubeTitle: `Free Private Tool + Live Tech Jobs (${whTool.name}) | Devengers`,
+    videoHook: `${jobs.length} live tech roles and 1 browser tool worth bookmarking today.`,
+    youtubeTitle: `Free Private Tool (${whTool.name}) + Live Tech Jobs | Devengers`,
     videoScenes: [
       {
         time: "0:00-0:04",
-        visual: `Dark sleek kinetic title card: "Don't miss this today ⚡" with subtle glowing grid (Claude-style motion graphic).`,
-        voiceover: `Stop scrolling — here's a free private tool and today's freshest tech opportunities.`,
+        visual: `Dark sleek kinetic title card: "${jobs.length} roles + 1 free tool" with subtle grid.`,
+        voiceover: `Quick drop — ${jobs.length} open tech roles and one free tool that never uploads your files.`,
       },
       {
         time: "0:04-0:12",
         visual: `Floating UI card showcasing trending topic: "${trend.title}".`,
-        voiceover: `While everyone is talking about "${trend.title}", smart builders are bookmarking tools that actually save time.`,
+        voiceover: `Quick pulse check on "${trend.title}" — and more importantly, here are the practical links worth acting on today.`,
       },
       {
         time: "0:12-0:21",
-        visual: `Animated Webhurry card highlighting ${whTool.name} — badge: "100% Free • On-Device • Zero Uploads".`,
-        voiceover: `First up: ${whTool.name} on Webhurry. ${whTool.description}`,
+        visual: `Webhurry card highlighting ${whTool.name} — badge: "Free · On-Device · No Uploads".`,
+        voiceover: `First up is ${whTool.name} on Webhurry. It runs right in your browser, so your files never leave your device.`,
       },
       {
         time: "0:21-0:31",
         visual: `Rapid card stack of ${jobs.slice(0, 2).map((j) => `${j.title} @ ${j.organizer}`).join(" + ")} and ${topEvent?.title || "Devengers events"}.`,
-        voiceover: `And on Devengers right now, fresh openings are live including ${topJob ? `${topJob.title} at ${topJob.organizer}` : "new developer roles"}${topEvent ? `, plus ${topEvent.title}` : ""}.`,
+        voiceover: `On Devengers right now: ${topJob ? `${topJob.title} at ${topJob.organizer}` : "fresh engineering roles"}${topEvent ? `, plus ${topEvent.title}` : ""}.`,
       },
       {
         time: "0:31-0:36",
         visual: `Clean end card: devengers.org & webhurry.com with "Links in description & bio".`,
-        voiceover: `All links are in the description — follow Devengers for daily drops.`,
+        voiceover: `Direct links are in the description. Save this before deadlines close.`,
       },
     ],
-    videoCta: `Comment "LINK" or check the pinned description for devengers.org & ${whTool.url}`,
+    videoCta: `Links pinned in the description: devengers.org/jobs & ${whTool.url}`,
   };
 }
 
@@ -307,9 +341,11 @@ You are a 3-agent social media pipeline (1. Viral Scout, 2. Context Adapter, 3. 
 - Webhurry (https://www.webhurry.com) — 50+ free, private, on-device PDF, AI, Image, Exam, OCR tools.
 
 STRICT RULES:
-- Never mention "Day 1", "Day 2", "Day 3" poster anywhere. Use carousel copy instead.
+- Write like a sharp, helpful Indian tech senior — direct, concrete, zero fluff, zero meta instructions in captions.
+- NEVER use any of these banned phrases: ${BANNED_AI_PHRASES.join(", ")}.
+- NEVER connect or reference personal LinkedIn for posting.
 - Include the EXACT links provided below. Never invent fake URLs.
-- Keep copy authentic, helpful, zero spam, high save/share value.
+- Keep copy authentic, high save/share value.
 - X post MUST be <= 275 characters.
 - Return valid JSON matching the exact schema requested.
 
@@ -329,8 +365,8 @@ Return JSON with keys:
   "linkedinWebhurryPost": string,
   "whatsappDigest": string,
   "xPersonalPost": string,
-  "devengersCarouselSlides": [{ "slideNumber": number, "headline": string, "body": string, "footer": string }],
-  "webhurryCarouselSlides": [{ "slideNumber": number, "headline": string, "body": string, "footer": string }],
+  "devengersCarouselSlides": [{ "slideNumber": number, "tag": string, "headline": string, "subhead": string, "body": string, "metaChip": string, "footer": string }],
+  "webhurryCarouselSlides": [{ "slideNumber": number, "tag": string, "headline": string, "subhead": string, "body": string, "metaChip": string, "footer": string }],
   "videoHook": string,
   "youtubeTitle": string,
   "videoScenes": [{ "time": string, "visual": string, "voiceover": string }],
@@ -349,6 +385,20 @@ Return JSON with keys:
       ? aiOutput
       : buildDeterministicOutput({ jobs, events, devFeature, whTool, trend });
 
+  const combinedGeneratedCopy = [
+    output.linkedinDevengersPost,
+    output.linkedinWebhurryPost,
+    output.whatsappDigest,
+    output.xPersonalPost,
+    output.videoHook,
+    output.youtubeTitle,
+    output.videoCta,
+    ...output.videoScenes.map((sc) => sc.voiceover),
+    ...output.devengersCarouselSlides.flatMap((s) => [s.tag || "", s.headline, s.subhead || "", s.body, s.metaChip || ""]),
+    ...output.webhurryCarouselSlides.flatMap((s) => [s.tag || "", s.headline, s.subhead || "", s.body, s.metaChip || ""]),
+  ].join("\n");
+  const humanizerAudit = auditCopy(combinedGeneratedCopy);
+
   trace.push({
     agent: "Viral Scout",
     status: engine === "gemini" ? "completed" : "fallback",
@@ -364,7 +414,11 @@ Return JSON with keys:
   trace.push({
     agent: "Post Creator",
     status: engine === "gemini" ? "completed" : "fallback",
-    summary: `Generated 7 channel deliverables (${engine === "gemini" ? "Gemini AI" : "live data template engine"}) — awaiting your 1-tap approval.`,
+    summary: `Generated 7 channel deliverables (${engine === "gemini" ? "Gemini AI" : "live data template engine"}) · Humanizer: ${
+      humanizerAudit.clean
+        ? "0 flagged phrases"
+        : `${humanizerAudit.flagged.length} flagged (${humanizerAudit.flagged.join(", ")})`
+    } — awaiting your 1-tap approval.`,
     timestamp: new Date().toISOString(),
   });
 
@@ -456,12 +510,12 @@ Return JSON with keys:
       scheduleSlot: "morning",
       safetyMode: "phase_2_carousel",
       title: `Morning Carousel (${output.devengersCarouselSlides.length} slides) — Reused on LinkedIn & X`,
-      content: `Save this! ${jobs.length} fresh tech openings + ${events.length} live events + a free tool from @webhurry.\n\nComment "LINK" to get direct apply links!\n\n#Devengers #TechJobs #Internships #Hackathons #EngineeringStudents #FreeTools`,
+      content: `Bookmark this: ${jobs.length} live tech openings + ${events.length} events + a free browser tool from @webhurry.\n\nDirect apply links are in bio and devengers.org/jobs.\n\n#Devengers #TechJobs #Internships #Hackathons #EngineeringStudents #FreeTools`,
       hashtags: ["#Devengers", "#TechJobs", "#Internships", "#Hackathons"],
       links: commonLinks,
       carouselSlides: output.devengersCarouselSlides,
-      viralScoutNote: "Clean carousel replaces Day 1/2/3 poster across IG, LinkedIn & X.",
-      contextAdapterNote: "Ready for Canva Pro / Phase 2 automated slide rendering.",
+      viralScoutNote: "Clean 4:5 value carousel reused across IG, LinkedIn & X.",
+      contextAdapterNote: "Ready for Carousel Studio PDF/ZIP export (personal LinkedIn not connected).",
       status: "pending_approval",
       createdAt: ts,
       updatedAt: ts,
@@ -474,11 +528,11 @@ Return JSON with keys:
       scheduleSlot: "morning",
       safetyMode: "phase_2_carousel",
       title: `Morning Carousel: ${whTool.name} (${output.webhurryCarouselSlides.length} slides)`,
-      content: `Stop uploading private files online 🔒\n\nMeet ${whTool.name} on Webhurry — free, instant, and runs right on your device.\n\nTry it at webhurry.com/${whTool.slug}\n\n#Webhurry #FreeTools #PDFTools #AI #Privacy #Students`,
+      content: `Stop uploading resumes and IDs to random websites.\n\n${whTool.name} on Webhurry runs entirely in your browser — free, instant, no sign-up.\n\nOpen: ${whTool.url}\n\n#Webhurry #FreeTools #PDFTools #Privacy #Students`,
       hashtags: ["#Webhurry", "#FreeTools", "#Privacy"],
       links: [{ label: whTool.name, url: whTool.url }],
       carouselSlides: output.webhurryCarouselSlides,
-      viralScoutNote: "Problem → Fix → Proof → CTA 5-slide viral format.",
+      viralScoutNote: "Pain point → on-device payoff → exam/placement use case → bookmark CTA.",
       contextAdapterNote: "Reused directly on Webhurry LinkedIn Page.",
       status: "pending_approval",
       createdAt: ts,
@@ -501,7 +555,17 @@ Return JSON with keys:
         scenes: output.videoScenes,
         cta: output.videoCta,
         youtubeTitle: output.youtubeTitle,
-        youtubeTags: ["devengers", "webhurry", "free tools", "tech jobs", "internships", "github repos", "ai tools"],
+        youtubeTags: [
+          "devengers",
+          "webhurry",
+          "free tools",
+          "tech jobs",
+          "internships",
+          ...(trend.source === "github_trending" || /github|open[- ]source/i.test(`${trend.title} ${output.youtubeTitle}`)
+            ? ["github repos"]
+            : []),
+          "ai tools",
+        ],
       },
       viralScoutNote: "Claude-style sleek motion-graphic 9:16 format with 3-second hook.",
       contextAdapterNote: "Evening cross-post: YouTube Shorts (Devengers) + Instagram Reels (Devengers).",

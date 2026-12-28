@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Bell,
   Bot,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
+  Image as ImageIcon,
   Layers,
   Loader2,
   MessageCircle,
@@ -18,14 +20,18 @@ import {
   Video,
   X,
 } from "lucide-react";
+import CarouselStudio from "@/components/CarouselStudio";
+import { auditCopy } from "@/lib/humanizer";
 import type {
   ApprovalStatus,
+  Brand,
+  CarouselSlide,
   ChannelPostItem,
   DailyBatch,
   LiveSourcesSnapshot,
 } from "@/lib/types";
 
-type TabId = "today" | "sources" | "agents" | "settings";
+type TabId = "today" | "carousel" | "sources" | "agents" | "settings";
 
 const STATUS_BADGE: Record<ApprovalStatus, { label: string; cls: string }> = {
   pending_approval: {
@@ -49,12 +55,13 @@ const STATUS_BADGE: Record<ApprovalStatus, { label: string; cls: string }> = {
 const SAFETY_BADGE: Record<string, string> = {
   official_api: "Official API (Safe)",
   one_tap_share: "1-Tap Share (Zero Ban Risk)",
-  phase_2_carousel: "Carousel Ready (Phase 2 Render)",
+  phase_2_carousel: "Carousel Studio Ready",
   phase_4_video: "Video Script Ready (Phase 4 Render)",
 };
 
 export default function DashboardClient() {
   const [tab, setTab] = useState<TabId>("today");
+  const [studioBrand, setStudioBrand] = useState<Brand>("devengers");
   const [batches, setBatches] = useState<DailyBatch[]>([]);
   const [activeBatch, setActiveBatch] = useState<DailyBatch | null>(null);
   const [sources, setSources] = useState<LiveSourcesSnapshot | null>(null);
@@ -140,7 +147,7 @@ export default function DashboardClient() {
 
   const handleUpdateItem = async (
     itemId: string,
-    patch: Partial<Pick<ChannelPostItem, "status" | "content">>
+    patch: Partial<Pick<ChannelPostItem, "status" | "content" | "carouselSlides">>
   ) => {
     if (!activeBatch) return;
     try {
@@ -155,12 +162,32 @@ export default function DashboardClient() {
       setBatches((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
       if (patch.status) {
         showToast(`Marked as ${STATUS_BADGE[patch.status].label}`);
+      } else if (patch.carouselSlides) {
+        showToast("Saved carousel slides");
       } else {
         showToast("Saved edit");
       }
     } catch {
       showToast("Could not update item");
     }
+  };
+
+  const handleSaveCarouselSlides = async (itemId: string, slides: CarouselSlide[]) => {
+    if (!activeBatch) return;
+    const res = await fetch(`/api/batches/${activeBatch.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ itemId, carouselSlides: slides }),
+    });
+    if (!res.ok) throw new Error("Failed to save carousel slides");
+    const updated = (await res.json()) as DailyBatch;
+    setActiveBatch(updated);
+    setBatches((prev) => prev.map((b) => (b.id === updated.id ? updated : b)));
+  };
+
+  const openInStudio = (brand: Brand) => {
+    setStudioBrand(brand);
+    setTab("carousel");
   };
 
   const handleCopy = async (id: string, text: string) => {
@@ -224,6 +251,7 @@ export default function DashboardClient() {
           {(
             [
               ["today", "Approve Queue", Bell],
+              ["carousel", "Carousel", ImageIcon],
               ["sources", "Live Sources", Layers],
               ["agents", "Agent Pipeline", Bot],
               ["settings", "Safety & Settings", ShieldCheck],
@@ -330,6 +358,11 @@ export default function DashboardClient() {
                 {activeBatch.items.map((item) => {
                   const statusMeta = STATUS_BADGE[item.status];
                   const isEditing = editingItemId === item.id;
+                  const copyAudit = auditCopy(item.content);
+                  const canOpenStudio = Boolean(
+                    (item.carouselSlides && item.carouselSlides.length > 0) ||
+                      item.reusesCarouselFrom
+                  );
                   return (
                     <article
                       key={item.id}
@@ -350,6 +383,25 @@ export default function DashboardClient() {
                             <span className="rounded-md bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 uppercase">
                               {item.scheduleSlot}
                             </span>
+                            <span
+                              title={
+                                copyAudit.clean
+                                  ? "No banned AI phrases found"
+                                  : `Flagged: ${copyAudit.flagged.join(", ")}`
+                              }
+                              className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${
+                                copyAudit.clean
+                                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-300"
+                                  : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                              }`}
+                            >
+                              {copyAudit.clean ? (
+                                <CheckCircle2 className="h-2.5 w-2.5" />
+                              ) : (
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                              )}
+                              {copyAudit.clean ? "Human" : `${copyAudit.flagged.length} flag`}
+                            </span>
                             <span className="text-[10px] text-slate-500">
                               {SAFETY_BADGE[item.safetyMode]}
                             </span>
@@ -365,8 +417,17 @@ export default function DashboardClient() {
                       </div>
 
                       {item.reusesCarouselFrom && (
-                        <div className="rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[11px] text-cyan-200">
-                          Reuses carousel from <strong>{item.reusesCarouselFrom.replace("_", " ")}</strong> — no &ldquo;Day 1/2/3&rdquo; poster.
+                        <div className="flex items-center justify-between gap-2 rounded-lg border border-cyan-500/20 bg-cyan-500/5 px-2.5 py-1.5 text-[11px] text-cyan-200">
+                          <span>
+                            Reuses carousel from <strong>{item.reusesCarouselFrom.replace("_", " ")}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => openInStudio(item.brand)}
+                            className="shrink-0 font-semibold text-cyan-300 hover:underline"
+                          >
+                            Open in Studio →
+                          </button>
                         </div>
                       )}
 
@@ -510,6 +571,16 @@ export default function DashboardClient() {
                           <Pencil className="h-3 w-3" />
                           Edit
                         </button>
+                        {canOpenStudio && (
+                          <button
+                            type="button"
+                            onClick={() => openInStudio(item.brand)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20 transition"
+                          >
+                            <ImageIcon className="h-3 w-3" />
+                            Open in Studio
+                          </button>
+                        )}
                         {item.status !== "rejected" && (
                           <button
                             onClick={() => handleUpdateItem(item.id, { status: "rejected" })}
@@ -525,6 +596,31 @@ export default function DashboardClient() {
                 })}
               </div>
             </div>
+          )
+        ) : tab === "carousel" ? (
+          !activeBatch ? (
+            <div className="rounded-2xl border border-dashed border-[#2a3856] bg-[#111827]/70 p-8 text-center">
+              <ImageIcon className="mx-auto h-8 w-8 text-cyan-400 mb-3" />
+              <h2 className="text-lg font-semibold">No carousel deck yet</h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-400">
+                Run your daily agents first to load Devengers &amp; Webhurry 1080×1350 slides into the studio.
+              </p>
+              <button
+                onClick={() => handleGenerate(0)}
+                disabled={generating}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition"
+              >
+                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                Generate Today&apos;s Content
+              </button>
+            </div>
+          ) : (
+            <CarouselStudio
+              batch={activeBatch}
+              initialBrand={studioBrand}
+              onSaveSlides={handleSaveCarouselSlides}
+              onNotify={showToast}
+            />
           )
         ) : tab === "sources" ? (
           <div className="space-y-4">
@@ -741,6 +837,7 @@ export default function DashboardClient() {
         {(
           [
             ["today", "Today", Bell],
+            ["carousel", "Carousel", ImageIcon],
             ["sources", "Sources", Layers],
             ["agents", "Agents", Bot],
             ["settings", "Safety", ShieldCheck],
