@@ -1,0 +1,78 @@
+name: Render 9:16 Video (Edge-TTS + FFmpeg)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scene_json_path:
+        description: "Path to scene JSON file in repo (optional if inline JSON is provided)"
+        required: false
+        type: string
+        default: ""
+      scene_json_inline:
+        description: "Inline Scene JSON exported from Socialwala Video Studio"
+        required: false
+        type: string
+        default: ""
+      voice:
+        description: "Free Microsoft Edge-TTS neural voice"
+        required: true
+        type: choice
+        default: "en-IN-NeerjaExpressiveNeural"
+        options:
+          - "en-IN-NeerjaExpressiveNeural"
+          - "en-IN-PrabhatNeural"
+
+jobs:
+  render-mp4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg & fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-liberation
+
+      - name: Install edge-tts & Pillow
+        run: |
+          pip install --quiet edge-tts pillow
+
+      - name: Prepare scene JSON input
+        env:
+          SCENE_JSON_PATH: ${{ inputs.scene_json_path }}
+          SCENE_JSON_INLINE: ${{ inputs.scene_json_inline }}
+        run: |
+          mkdir -p out
+          if [ -n "$SCENE_JSON_INLINE" ]; then
+            printf '%s' "$SCENE_JSON_INLINE" > out/scenes.json
+          elif [ -n "$SCENE_JSON_PATH" ] && [ -f "$SCENE_JSON_PATH" ]; then
+            cp "$SCENE_JSON_PATH" out/scenes.json
+          else
+            echo "Error: Provide either scene_json_inline or a valid scene_json_path." >&2
+            exit 1
+          fi
+
+      - name: Render 1080x1920 H.264/AAC MP4
+        env:
+          VOICE: ${{ inputs.voice }}
+        run: |
+          python3 scripts/render_video_mp4.py \
+            --input out/scenes.json \
+            --output out/socialwala-short.mp4 \
+            --voice "$VOICE"
+
+      - name: Upload MP4 & captions artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: socialwala-video-mp4
+          path: |
+            out/socialwala-short.mp4
+            out/captions.vtt
+          retention-days: 14

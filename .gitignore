@@ -9,3 +9,5 @@ out
 .socialwala-data/
 android/build
 android/.gradle
+__pycache__/
+*.pyc

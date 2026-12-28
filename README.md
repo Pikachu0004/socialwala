@@ -43,6 +43,14 @@ npm run dev
   - Paste a mention or batch of mentions separated by `---`; auto-strips UI noise and drafts 3 humanized replies (**Helpful**, **Witty**, **Resource-Drop** with allowlisted real `devengers.org`/`webhurry.com` links only).
   - Zero hashtags, strict emoji cap, expanded Humanizer bot-cliché bans, micro-tweaks (`Shorter`, `No link`, `Add question`, `Regen`), collapsible mobile composer, and desktop keyboard shortcuts (`1`/`2`/`3`, `Enter`, `S`).
 
+## Phase 4 (Completed)
+- **Claude-Style 9:16 Viral Video Studio** (`Video` tab, `src/components/VideoStudio.tsx`, `src/lib/video/renderer.ts`, `src/lib/video/types.ts`)
+  - Exact dual-platform safe box (`1080×1920`, usable `852×1280` inside `64..916` × `220..1500`) so zero text gets clipped by YouTube Shorts or Instagram Reels UI.
+  - Two switchable themes: **Editorial Cream** (`#FAF8F5` + `#D97757` terracotta) and **Dark Obsidian** (`#0E0F12` + `#E08A68` / `#7CE2B2`) with cubic-bezier animations, drifting radial glow, and word-by-word animated captions.
+  - Three live-data video tracks: **Opportunity** (`devengers.org`), **Private Tool** (`webhurry.com`), and **Free Repo / AI** (trending feed).
+  - Dual free exports: instant in-browser **WebM export** (`MediaRecorder` + Wake Lock + full cleanup) and **Scene JSON** for the free GitHub Actions MP4 pipeline.
+- **Free GitHub Actions MP4 + Edge-TTS Workflow** (`.github/workflows/render-video.yml`, `scripts/render_video_mp4.py`)
+  - Converts scene JSON into `1080×1920` H.264/AAC MP4 (`-pix_fmt yuv420p`, `+faststart`) with Indian English Edge-TTS voices (`en-IN-NeerjaExpressiveNeural` / `en-IN-PrabhatNeural`) and properly offset valid WebVTT captions.
+
 ## Roadmap
-- **Phase 4**: Automated Claude-style 9:16 Video Agent (Remotion/Canvas + FFmpeg + free TTS via GitHub Actions)
 - **Phase 5**: Android `.apk` build via Capacitor + push notifications + daily autopilot cron

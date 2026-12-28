@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import CarouselStudio from "@/components/CarouselStudio";
 import ReplyQueue from "@/components/ReplyQueue";
+import VideoStudio from "@/components/VideoStudio";
 import { auditCopy } from "@/lib/humanizer";
 import type {
   ApprovalStatus,
@@ -36,7 +37,7 @@ import type {
   PublishLogEntry,
 } from "@/lib/types";
 
-type TabId = "today" | "replies" | "carousel" | "sources" | "agents" | "settings";
+type TabId = "today" | "replies" | "carousel" | "video" | "sources" | "agents" | "settings";
 
 const STATUS_BADGE: Record<ApprovalStatus, { label: string; cls: string }> = {
   pending_approval: {
@@ -341,6 +342,7 @@ export default function DashboardClient() {
               ["today", "Approve Queue", Bell],
               ["replies", "Replies", MessageSquareReply],
               ["carousel", "Carousel", ImageIcon],
+              ["video", "Video", Video],
               ["sources", "Live Sources", Layers],
               ["agents", "Agent Pipeline", Bot],
               ["settings", "Safety & Settings", ShieldCheck],
@@ -690,6 +692,16 @@ export default function DashboardClient() {
                           <Pencil className="h-3 w-3" />
                           Edit
                         </button>
+                        {item.channel === "youtube_devengers" && (
+                          <button
+                            type="button"
+                            onClick={() => setTab("video")}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-medium text-indigo-300 hover:bg-indigo-500/20 transition"
+                          >
+                            <Video className="h-3 w-3" />
+                            Open in Video Studio
+                          </button>
+                        )}
                         {canOpenStudio && (
                           <button
                             type="button"
@@ -772,6 +784,26 @@ export default function DashboardClient() {
               onSaveSlides={handleSaveCarouselSlides}
               onNotify={showToast}
             />
+          )
+        ) : tab === "video" ? (
+          !activeBatch ? (
+            <div className="rounded-2xl border border-dashed border-[#2a3856] bg-[#111827]/70 p-8 text-center">
+              <Video className="mx-auto h-8 w-8 text-indigo-400 mb-3" />
+              <h2 className="text-lg font-semibold">No video project yet</h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-400">
+                Run your daily agents first to load live Devengers &amp; Webhurry data into the 9:16 Video Studio.
+              </p>
+              <button
+                onClick={() => handleGenerate(0)}
+                disabled={generating}
+                className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-indigo-500 transition"
+              >
+                {generating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                Generate Today&apos;s Content
+              </button>
+            </div>
+          ) : (
+            <VideoStudio batch={activeBatch} onNotify={showToast} />
           )
         ) : tab === "sources" ? (
           <div className="space-y-4">
@@ -1073,6 +1105,7 @@ export default function DashboardClient() {
             ["today", "Today", Bell],
             ["replies", "Replies", MessageSquareReply],
             ["carousel", "Carousel", ImageIcon],
+            ["video", "Video", Video],
             ["sources", "Sources", Layers],
             ["settings", "Safety", ShieldCheck],
           ] as const
@@ -1080,7 +1113,7 @@ export default function DashboardClient() {
           <button
             key={id}
             onClick={() => setTab(id)}
-            className={`flex flex-col items-center gap-0.5 px-3 py-1 text-[10px] font-medium ${
+            className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[10px] font-medium ${
               tab === id ? "text-indigo-300" : "text-slate-500"
             }`}
           >
