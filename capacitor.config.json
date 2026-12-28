@@ -1,0 +1,11 @@
+{
+  "appId": "com.socialwala.app",
+  "appName": "Socialwala",
+  "webDir": "capacitor-web",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "backgroundColor": "#0b0f19"
+  }
+}

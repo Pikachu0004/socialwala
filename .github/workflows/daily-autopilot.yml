@@ -1,0 +1,46 @@
+name: Daily Autopilot (Approve Notification Mode)
+
+on:
+  schedule:
+    # 03:00 UTC = 8:30 AM IST (morning batch)
+    - cron: "0 3 * * *"
+    # 13:00 UTC = 6:30 PM IST (evening check)
+    - cron: "0 13 * * *"
+  workflow_dispatch:
+
+jobs:
+  trigger-daily-batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Trigger protected daily batch generation
+        env:
+          SOCIALWALA_URL: ${{ secrets.SOCIALWALA_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$SOCIALWALA_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "Socialwala Daily Autopilot is not configured yet."
+            echo "Add repository secrets SOCIALWALA_URL (https://...) and CRON_SECRET (16+ chars) to enable scheduled batches."
+            echo "Skipping gracefully (Approve Notification Mode)."
+            exit 0
+          fi
+
+          case "$SOCIALWALA_URL" in
+            https://*)
+              ;;
+            *)
+              echo "Error: SOCIALWALA_URL must start with https://" >&2
+              exit 1
+              ;;
+          esac
+
+          BASE_URL="${SOCIALWALA_URL%/}"
+          ENDPOINT="${BASE_URL}/api/cron/daily"
+
+          echo "Requesting daily batch generation (pending_approval mode)..."
+          curl --fail-with-body -sS --max-time 120 \
+            -X POST "$ENDPOINT" \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            -H "Content-Type: application/json"
+          echo ""
+          echo "Done. Review and approve the new batch inside Socialwala."

@@ -52,5 +52,48 @@ npm run dev
 - **Free GitHub Actions MP4 + Edge-TTS Workflow** (`.github/workflows/render-video.yml`, `scripts/render_video_mp4.py`)
   - Converts scene JSON into `1080×1920` H.264/AAC MP4 (`-pix_fmt yuv420p`, `+faststart`) with Indian English Edge-TTS voices (`en-IN-NeerjaExpressiveNeural` / `en-IN-PrabhatNeural`) and properly offset valid WebVTT captions.
 
-## Roadmap
-- **Phase 5**: Android `.apk` build via Capacitor + push notifications + daily autopilot cron
+## Phase 5 (Completed)
+- **PWA Service Worker** (`public/sw.js`, `src/components/ServiceWorkerRegister.tsx`)
+  - Minimal, safe service worker that precaches app shell metadata (`/manifest.json`, `/icon.svg`), strictly **skips `/api/*`** so live or sensitive data is never cached, uses network-first navigation, and handles `notificationclick` to focus or open the app.
+- **Protected Daily Autopilot Cron Endpoint** (`POST /api/cron/daily`)
+  - Strictly `POST`-only (`GET` rejected automatically).
+  - Requires `CRON_SECRET` (minimum 16 characters, verified with SHA-256 + `crypto.timingSafeEqual`; returns `503` if unconfigured and `401` if invalid/missing).
+  - Runs `runDailyAgentPipeline()` and saves a batch with `mode: "pending_approval"` — **never auto-publishes**.
+- **Free Daily Autopilot GitHub Actions Workflow** (`.github/workflows/daily-autopilot.yml`)
+  - Scheduled at `0 3 * * *` (8:30 AM IST) and `0 13 * * *` (6:30 PM IST) plus manual `workflow_dispatch`.
+  - Gracefully exits `0` with a reminder if `SOCIALWALA_URL` or `CRON_SECRET` secrets aren't set yet.
+- **Capacitor Android APK Packaging** (`capacitor.config.json`, `capacitor-web/index.html`, `.github/workflows/build-apk.yml`)
+  - Free GitHub Actions workflow builds a downloadable debug **`.apk`** (`socialwala-android-apk`) using Node 22, Java 21, Capacitor CLI, and Gradle — **zero secrets baked into the APK**.
+
+## Full Setup & Free APK Download Guide
+
+### 1. Local Run
+```bash
+cp .env.example .env.local
+# Optional: add GEMINI_API_KEY from https://aistudio.google.com/apikey
+# Optional: generate CRON_SECRET with `openssl rand -hex 24`
+npm install
+npm run dev
+```
+
+### 2. Free Deploy (Vercel / Cloudflare)
+- Push this repo to GitHub and import it into Vercel (free Hobby tier) or Cloudflare.
+- Add server-side environment variables in your host dashboard (never expose tokens client-side):
+  - `GEMINI_API_KEY` (optional free tier key)
+  - `CRON_SECRET` (required for daily autopilot, 16+ chars)
+  - Optional Phase 3 official API tokens (`LINKEDIN_ACCESS_TOKEN`, `LINKEDIN_DEVENGERS_PAGE_ID`, `LINKEDIN_WEBHURRY_PAGE_ID`, `X_USER_ACCESS_TOKEN`, `META_IG_ACCESS_TOKEN`, `META_IG_DEVENGERS_ID`, `META_IG_WEBHURRY_ID`). LinkedIn **Company Pages only** — personal LinkedIn is never connected for posting.
+
+### 3. Download Your Android `.apk` (Free via GitHub Actions)
+1. In your GitHub repo, go to **Settings → Secrets and variables → Actions** and add:
+   - `SOCIALWALA_URL` = your deployed HTTPS URL (e.g. `https://your-app.vercel.app`).
+2. Go to **Actions → Build Android APK (Capacitor) → Run workflow**.
+   - Leave `app_url` blank to use `SOCIALWALA_URL` (or pass an HTTPS URL manually).
+3. Wait for the build to finish and download the **`socialwala-android-apk`** artifact (`app-debug.apk`).
+4. Transfer to your Android phone and install (allow "Install unknown apps" for your browser/files app).
+
+### 4. Optional Free Automations
+- **Daily Autopilot (`.github/workflows/daily-autopilot.yml`)**
+  - Add GitHub Actions secrets `SOCIALWALA_URL` and `CRON_SECRET` (matching your deployed env var).
+  - Generates new morning & evening batches strictly in **Approve Notification Mode** (`pending_approval`).
+- **9:16 MP4 Video + Edge-TTS (`.github/workflows/render-video.yml`)**
+  - Export Scene JSON from the **Video** tab, then run **Actions → Render 9:16 Video (Edge-TTS + FFmpeg)** to download `socialwala-short.mp4` + `captions.vtt`.
