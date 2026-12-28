@@ -34,7 +34,15 @@ npm run dev
   - Bans AI clichés, generic template headers, and leaked meta instructions across both Gemini prompt generation (server-side trace) and live UI audit badges.
   - Rewritten humanized copy across all 7 channels using real `devengers.org` and `webhurry.com` URLs.
 
+## Phase 3 (Completed)
+- **Official Social Publishing Connectors** (`src/lib/publishers/index.ts`, `/api/connections`, `/api/publish`)
+  - Server-side connectors for **Devengers & Webhurry LinkedIn Pages** (strict `urn:li:organization:` only — `person` URNs rejected with `403`), **Personal X API v2**, and **Meta Graph API v21.0 Instagram** (container → poll `status_code` with `Authorization: Bearer` → publish).
+  - WhatsApp Channel stays 1-tap manual only (zero bot risk).
+  - Enforces **idempotency keys**, **7-day content-hash deduplication**, **per-channel daily caps & cooldown windows**, **honest `not_configured` status**, and **`dryRun: true` preflight check**.
+- **Safe 1-Tap Smart Reply Queue** (`Replies` tab, `src/components/ReplyQueue.tsx`, `src/lib/agents/replies.ts`, `/api/replies`)
+  - Paste a mention or batch of mentions separated by `---`; auto-strips UI noise and drafts 3 humanized replies (**Helpful**, **Witty**, **Resource-Drop** with allowlisted real `devengers.org`/`webhurry.com` links only).
+  - Zero hashtags, strict emoji cap, expanded Humanizer bot-cliché bans, micro-tweaks (`Shorter`, `No link`, `Add question`, `Regen`), collapsible mobile composer, and desktop keyboard shortcuts (`1`/`2`/`3`, `Enter`, `S`).
+
 ## Roadmap
-- **Phase 3**: Official Social Publishing (LinkedIn Pages, Meta IG Graph API, X) + Safe 1-Tap Reply Queue
 - **Phase 4**: Automated Claude-style 9:16 Video Agent (Remotion/Canvas + FFmpeg + free TTS via GitHub Actions)
 - **Phase 5**: Android `.apk` build via Capacitor + push notifications + daily autopilot cron

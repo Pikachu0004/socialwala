@@ -126,3 +126,54 @@ export interface DailyBatch {
   trace: AgentTraceStep[];
   items: ChannelPostItem[];
 }
+
+export interface ChannelConnectionStatus {
+  channel: ChannelId;
+  label: string;
+  mode: SafetyMode;
+  configured: boolean;
+  missingEnv: string[];
+  dailyCap: number;
+  cooldownMinutes: number;
+  todayCount: number;
+  nextAllowedAt: string | null;
+}
+
+export interface PublishLogEntry {
+  id: string;
+  idempotencyKey: string;
+  channel: ChannelId;
+  batchId?: string;
+  itemId?: string;
+  contentHash: string;
+  status: "published" | "dry_run" | "failed";
+  externalId?: string;
+  externalUrl?: string;
+  error?: string;
+  createdAt: string;
+}
+
+export type ReplyPlatform = "li_devengers" | "li_personal" | "x";
+export type ReplyTone = "helpful" | "witty" | "resource";
+export type ReplyStatus = "queued" | "copied" | "done" | "skipped";
+export type ReplyTweakMode = "shorter" | "no_link" | "add_question" | "regen";
+
+export interface ReplyQueueItem {
+  id: string;
+  platform: ReplyPlatform;
+  authorName?: string;
+  sourceUrl?: string;
+  rawText: string;
+  recommendedTone: ReplyTone;
+  drafts: {
+    helpful: string;
+    witty: string;
+    resource: string;
+  };
+  resourceUrl?: string;
+  pickedTone?: ReplyTone;
+  status: ReplyStatus;
+  engine: "gemini" | "fallback";
+  createdAt: string;
+  updatedAt: string;
+}

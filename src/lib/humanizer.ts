@@ -26,6 +26,12 @@ export const BANNED_AI_PHRASES: readonly string[] = [
   "the problem",
   "the fix",
   "no day 1/2/3 filler",
+  "great post",
+  "thanks for sharing",
+  "feel free to reach out",
+  "hope this helps",
+  "spot on",
+  "well said",
 ];
 
 function escapeRegex(value: string): string {

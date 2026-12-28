@@ -13,25 +13,30 @@ import {
   Layers,
   Loader2,
   MessageCircle,
+  MessageSquareReply,
   Pencil,
   RefreshCw,
+  Send,
   ShieldCheck,
   Sparkles,
   Video,
   X,
 } from "lucide-react";
 import CarouselStudio from "@/components/CarouselStudio";
+import ReplyQueue from "@/components/ReplyQueue";
 import { auditCopy } from "@/lib/humanizer";
 import type {
   ApprovalStatus,
   Brand,
   CarouselSlide,
+  ChannelConnectionStatus,
   ChannelPostItem,
   DailyBatch,
   LiveSourcesSnapshot,
+  PublishLogEntry,
 } from "@/lib/types";
 
-type TabId = "today" | "carousel" | "sources" | "agents" | "settings";
+type TabId = "today" | "replies" | "carousel" | "sources" | "agents" | "settings";
 
 const STATUS_BADGE: Record<ApprovalStatus, { label: string; cls: string }> = {
   pending_approval: {
@@ -74,6 +79,12 @@ export default function DashboardClient() {
   const [editDraft, setEditDraft] = useState("");
   const [rotateOffset, setRotateOffset] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
+  const [connections, setConnections] = useState<ChannelConnectionStatus[]>([]);
+  const [publishLog, setPublishLog] = useState<PublishLogEntry[]>([]);
+  const [publishingItemId, setPublishingItemId] = useState<string | null>(null);
+  const [publishFeedback, setPublishFeedback] = useState<
+    Record<string, { status: string; message: string; missingEnv?: string[]; externalUrl?: string }>
+  >({});
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -112,10 +123,26 @@ export default function DashboardClient() {
     }
   }, [showToast]);
 
+  const fetchConnections = useCallback(async () => {
+    try {
+      const res = await fetch("/api/connections");
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        connections: ChannelConnectionStatus[];
+        publishLog: PublishLogEntry[];
+      };
+      setConnections(data.connections || []);
+      setPublishLog(data.publishLog || []);
+    } catch {
+      // non-blocking
+    }
+  }, []);
+
   useEffect(() => {
     fetchBatches();
     fetchSources();
-  }, [fetchBatches, fetchSources]);
+    fetchConnections();
+  }, [fetchBatches, fetchSources, fetchConnections]);
 
   const handleGenerate = async (nextOffset = 0) => {
     setGenerating(true);
@@ -197,6 +224,67 @@ export default function DashboardClient() {
     setTimeout(() => setCopiedId(null), 1800);
   };
 
+  const handlePublish = async (item: ChannelPostItem, dryRun: boolean) => {
+    if (!activeBatch) return;
+    setPublishingItemId(`${item.id}:${dryRun ? "dry" : "live"}`);
+    try {
+      const idempotencyKey = dryRun
+        ? `dry:${activeBatch.id}:${item.id}:${Date.now()}`
+        : `pub:${activeBatch.id}:${item.id}`;
+
+      const res = await fetch("/api/publish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          channel: item.channel,
+          content: item.content,
+          idempotencyKey,
+          batchId: activeBatch.id,
+          itemId: item.id,
+          dryRun,
+        }),
+      });
+
+      const data = (await res.json()) as {
+        status?: string;
+        message?: string;
+        error?: string;
+        missingEnv?: string[];
+        externalUrl?: string;
+      };
+
+      const msg = data.message || data.error || "Unknown publish response";
+      const status = data.status || (res.ok ? "ok" : "failed");
+
+      setPublishFeedback((prev) => ({
+        ...prev,
+        [item.id]: {
+          status,
+          message: msg,
+          missingEnv: data.missingEnv,
+          externalUrl: data.externalUrl,
+        },
+      }));
+
+      if (status === "published") {
+        showToast("Published via official API!");
+        await fetchBatches();
+      } else if (status === "dry_run") {
+        showToast("Preflight check complete");
+      } else if (status === "not_configured") {
+        showToast("Channel env vars not configured yet");
+      } else {
+        showToast(msg);
+      }
+
+      await fetchConnections();
+    } catch {
+      showToast("Publish request failed");
+    } finally {
+      setPublishingItemId(null);
+    }
+  };
+
   const enableNotifications = async () => {
     if (typeof window === "undefined" || !("Notification" in window)) {
       showToast("Browser notifications not supported here");
@@ -251,6 +339,7 @@ export default function DashboardClient() {
           {(
             [
               ["today", "Approve Queue", Bell],
+              ["replies", "Replies", MessageSquareReply],
               ["carousel", "Carousel", ImageIcon],
               ["sources", "Live Sources", Layers],
               ["agents", "Agent Pipeline", Bot],
@@ -530,6 +619,36 @@ export default function DashboardClient() {
                             Approve
                           </button>
                         )}
+                        {item.status === "approved" && item.safetyMode === "official_api" && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={publishingItemId !== null}
+                              onClick={() => handlePublish(item, false)}
+                              className="inline-flex items-center gap-1 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500 disabled:opacity-50 transition"
+                            >
+                              {publishingItemId === `${item.id}:live` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Send className="h-3.5 w-3.5" />
+                              )}
+                              Publish
+                            </button>
+                            <button
+                              type="button"
+                              disabled={publishingItemId !== null}
+                              onClick={() => handlePublish(item, true)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20 disabled:opacity-50 transition"
+                            >
+                              {publishingItemId === `${item.id}:dry` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <ShieldCheck className="h-3.5 w-3.5" />
+                              )}
+                              Preflight
+                            </button>
+                          </>
+                        )}
                         {item.status === "approved" && (
                           <button
                             onClick={() => handleUpdateItem(item.id, { status: "published" })}
@@ -591,12 +710,44 @@ export default function DashboardClient() {
                           </button>
                         )}
                       </div>
+                      {publishFeedback[item.id] && (
+                        <div
+                          className={`rounded-lg border px-2.5 py-2 text-[11px] ${
+                            publishFeedback[item.id].status === "published"
+                              ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-200"
+                              : publishFeedback[item.id].status === "dry_run"
+                              ? "border-cyan-500/30 bg-cyan-500/10 text-cyan-200"
+                              : publishFeedback[item.id].status === "not_configured"
+                              ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                              : "border-rose-500/30 bg-rose-500/10 text-rose-200"
+                          }`}
+                        >
+                          <p className="font-medium">{publishFeedback[item.id].message}</p>
+                          {publishFeedback[item.id].missingEnv?.length ? (
+                            <p className="mt-0.5 text-[10px] opacity-80">
+                              Missing env: {publishFeedback[item.id].missingEnv!.join(", ")}
+                            </p>
+                          ) : null}
+                          {publishFeedback[item.id].externalUrl && (
+                            <a
+                              href={publishFeedback[item.id].externalUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-1 inline-flex items-center gap-1 underline"
+                            >
+                              View live post <ExternalLink className="h-3 w-3" />
+                            </a>
+                          )}
+                        </div>
+                      )}
                     </article>
                   );
                 })}
               </div>
             </div>
           )
+        ) : tab === "replies" ? (
+          <ReplyQueue onNotify={showToast} />
         ) : tab === "carousel" ? (
           !activeBatch ? (
             <div className="rounded-2xl border border-dashed border-[#2a3856] bg-[#111827]/70 p-8 text-center">
@@ -819,14 +970,97 @@ export default function DashboardClient() {
                 Account Safety Matrix
               </h2>
               <ul className="space-y-2 text-xs text-slate-300">
-                <li>✅ <strong>Devengers LinkedIn Page:</strong> Official API (Phase 3)</li>
-                <li>✅ <strong>Webhurry LinkedIn Page:</strong> Official API (Phase 3)</li>
-                <li>🚫 <strong>Personal LinkedIn:</strong> NOT connected for posting (as requested)</li>
+                <li>✅ <strong>Devengers LinkedIn Page:</strong> Official API (org URN only)</li>
+                <li>✅ <strong>Webhurry LinkedIn Page:</strong> Official API (org URN only)</li>
+                <li>🚫 <strong>Personal LinkedIn:</strong> Blocked at API layer (403) — never connected</li>
                 <li>✅ <strong>WhatsApp Channel:</strong> 1-Tap Copy &amp; Open (zero ban risk)</li>
-                <li>✅ <strong>Devengers &amp; Webhurry IG:</strong> Morning carousel + evening reel (Phase 2/3)</li>
+                <li>✅ <strong>Devengers &amp; Webhurry IG:</strong> Official Graph API v21.0</li>
                 <li>✅ <strong>YouTube (Devengers):</strong> Daily Claude-style 9:16 video (Phase 4)</li>
-                <li>✅ <strong>Personal X:</strong> Daily short post + Devengers carousel (Phase 3)</li>
+                <li>✅ <strong>Personal X:</strong> Official X API v2 + safe rate caps</li>
               </ul>
+            </section>
+
+            <section className="rounded-2xl border border-[#1f2a40] bg-[#111827] p-5 space-y-3 lg:col-span-2">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <Send className="h-4 w-4 text-cyan-300" />
+                  Channel Connections &amp; Safe Rate Limits
+                </h2>
+                <button
+                  type="button"
+                  onClick={fetchConnections}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#2a3856] bg-[#0b0f19] px-2.5 py-1 text-[11px] text-slate-300 hover:bg-[#1a2234]"
+                >
+                  <RefreshCw className="h-3 w-3" />
+                  Refresh
+                </button>
+              </div>
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                {connections.map((conn) => (
+                  <div
+                    key={conn.channel}
+                    className="rounded-xl border border-[#1f2a40] bg-[#0b0f19] p-3 space-y-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-xs font-semibold text-white">{conn.label}</p>
+                      <span
+                        className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium ${
+                          conn.configured
+                            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                            : "border-amber-500/30 bg-amber-500/10 text-amber-300"
+                        }`}
+                      >
+                        {conn.configured ? "Ready" : "Env missing"}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      Cap: <strong className="text-slate-200">{conn.todayCount}/{conn.dailyCap}</strong> today ·
+                      Cooldown: <strong className="text-slate-200">{Math.round(conn.cooldownMinutes / 60 * 10) / 10}h</strong>
+                    </p>
+                    {conn.missingEnv.length > 0 && (
+                      <p className="text-[10px] text-amber-300/90 break-all">
+                        Missing: {conn.missingEnv.join(", ")}
+                      </p>
+                    )}
+                    {conn.nextAllowedAt && (
+                      <p className="text-[10px] text-slate-500">
+                        Next allowed: {new Date(conn.nextAllowedAt).toLocaleString()}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+              {publishLog.length > 0 && (
+                <div className="pt-2 border-t border-[#1f2a40] space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">
+                    Recent Publish / Preflight Log
+                  </p>
+                  <div className="max-h-40 overflow-y-auto space-y-1">
+                    {publishLog.slice(0, 8).map((entry) => (
+                      <div
+                        key={entry.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#0b0f19] px-2.5 py-1.5 text-[11px] text-slate-300"
+                      >
+                        <span className="font-medium">{entry.channel}</span>
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] uppercase ${
+                            entry.status === "published"
+                              ? "bg-emerald-500/15 text-emerald-300"
+                              : entry.status === "dry_run"
+                              ? "bg-cyan-500/15 text-cyan-300"
+                              : "bg-rose-500/15 text-rose-300"
+                          }`}
+                        >
+                          {entry.status}
+                        </span>
+                        <span className="text-[10px] text-slate-500">
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -837,9 +1071,9 @@ export default function DashboardClient() {
         {(
           [
             ["today", "Today", Bell],
+            ["replies", "Replies", MessageSquareReply],
             ["carousel", "Carousel", ImageIcon],
             ["sources", "Sources", Layers],
-            ["agents", "Agents", Bot],
             ["settings", "Safety", ShieldCheck],
           ] as const
         ).map(([id, label, Icon]) => (
